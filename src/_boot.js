@@ -30,7 +30,8 @@ if (!gotLock) {
 signale.time("Startup");
 
 const electron = require("electron");
-require('@electron/remote/main').initialize()
+const remoteMain = require("@electron/remote/main");
+remoteMain.initialize();
 const ipc = electron.ipcMain;
 const path = require("path");
 const url = require("url");
@@ -192,8 +193,8 @@ function createWindow(settings) {
         backgroundColor: '#000000',
         webPreferences: {
             devTools: true,
-	    enableRemoteModule: true,
-            contextIsolation: false,
+            enableRemoteModule: false,
+            contextIsolation: true,
             backgroundThrottling: false,
             webSecurity: true,
             nodeIntegration: true,
@@ -202,6 +203,7 @@ function createWindow(settings) {
             experimentalFeatures: settings.experimentalFeatures || false
         }
     });
+    remoteMain.enable(win.webContents);
 
     win.loadURL(url.format({
         pathname: path.join(__dirname, 'ui.html'),
@@ -347,10 +349,33 @@ app.on('ready', async () => {
 });
 
 app.on('web-contents-created', (e, contents) => {
+    contents.setWindowOpenHandler(({url}) => {
+        try {
+            const parsedUrl = new URL(url);
+            if (parsedUrl.protocol === "http:" || parsedUrl.protocol === "https:") {
+                shell.openExternal(url);
+            } else {
+                signale.warn(`Blocked external open for non-http(s) URL: ${url}`);
+            }
+        } catch (error) {
+            signale.warn(`Blocked external open for invalid URL: ${url}`);
+        }
+        return { action: "deny" };
+    });
+
     // Prevent creating more than one window
     contents.on('new-window', (e, url) => {
         e.preventDefault();
-        shell.openExternal(url);
+        try {
+            const parsedUrl = new URL(url);
+            if (parsedUrl.protocol === "http:" || parsedUrl.protocol === "https:") {
+                shell.openExternal(url);
+            } else {
+                signale.warn(`Blocked external open for non-http(s) URL: ${url}`);
+            }
+        } catch (error) {
+            signale.warn(`Blocked external open for invalid URL: ${url}`);
+        }
     });
 
     // Prevent loading something else than the UI
